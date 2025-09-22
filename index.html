@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Tracking Kapal Indonesia</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+	.leaflet-tooltip.ship-name{
+  background:rgba(0,0,0,.65);
+  color:#fff;border:0;border-radius:4px;
+  padding:2px 6px;font-size:11px;font-weight:600
+}
+.leaflet-tooltip.ship-tip{
+  background:#fff;color:#111;border:1px solid #ddd;
+  border-radius:4px;padding:2px 6px;font-size:11px
+}
+
+        #map { 
+            height: 500px; 
+            cursor: grab;
+            transition: all 0.3s ease;
+        }
+        #map:active {
+            cursor: grabbing;
+        }
+        .waypoint-line {
+            stroke: #3b82f6;
+            stroke-width: 3;
+            stroke-dasharray: 5, 5;
+            fill: none;
+        }
+        .dead-reckoning-line {
+            stroke: #ef4444;
+            stroke-width: 2;
+            stroke-dasharray: 3, 3;
+            fill: none;
+            opacity: 0.7;
+        }
+        
+        /* Custom ship icon styles */
+        .ship-icon-berlayar {
+            color: #10b981;
+        }
+        .ship-icon-standby {
+            color: #f59e0b;
+        }
+        .ship-icon-labuh {
+            color: #f59e0b;
+        }
+        .ship-icon-sandar {
+            color: #ef4444;
+        }
+        
+        /* Custom map controls */
+        .leaflet-control-zoom {
+            border: 2px solid #3b82f6 !important;
+            border-radius: 8px !important;
+        }
+        .leaflet-control-zoom a {
+            background-color: #3b82f6 !important;
+            color: white !important;
+            border: none !important;
+        }
+        .leaflet-control-zoom a:hover {
+            background-color: #2563eb !important;
+        }
+        
+        /* Panel toggle styles */
+        .panel-transition {
+            transition: all 0.3s ease-in-out;
+        }
+        .panel-collapsed {
+            display: none;
+        }
+        .map-expanded {
+            grid-column: span 3;
+        }
+        
+        /* Toggle button styles */
+        .toggle-panel-btn {
+            position: fixed;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 1000;
+            background-color: #3b82f6;
+            color: white;
+            border-radius: 8px 0 0 8px;
+            padding: 10px 8px;
+            cursor: pointer;
+            box-shadow: -2px 0 8px rgba(0,0,0,0.2);
+            transition: all 0.3s ease;
+        }
+        .toggle-panel-btn:hover {
+            background-color: #2563eb;
+            padding-right: 12px;
+        }
+        .toggle-panel-btn.panel-open {
+            right: 420px;
+        }
+        
+        /* Google Form Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: white;
+            margin: 5% auto;
+            padding: 20px;
+            border-radius: 8px;
+            width: 80%;
+            max-width: 600px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+        
+        /* Loading spinner */
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            margin-left: 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Sync button */
+        .sync-btn {
+            position: relative;
+        }
+        .sync-btn.syncing {
+            pointer-events: none;
+            opacity: 0.7;
+        }
+        
+        /* Responsive adjustments */
+        @media (max-width: 1024px) {
+            .toggle-panel-btn.panel-open {
+                right: 320px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <!-- Header -->
+    <header class="bg-blue-900 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <i class="fas fa-ship text-3xl"></i>
+                    <h1 class="text-2xl font-bold">Sistem Tracking Kapal Indonesia</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="googleFormBtn" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg transition duration-200 flex items-center">
+                        <i class="fab fa-google mr-2"></i>
+                        <span>Google Form</span>
+                    </button>
+                    <button id="syncBtn" class="sync-btn bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg transition duration-200 flex items-center">
+                        <i class="fas fa-sync-alt mr-2"></i>
+                        <span>Sync Data</span>
+                    </button>
+                    <button id="toggleMapClick" class="bg-orange-600 hover:bg-orange-700 px-4 py-2 rounded-lg transition duration-200 flex items-center">
+                        <i class="fas fa-mouse-pointer mr-2"></i>
+                        <span id="toggleText">Aktifkan Klik Peta</span>
+                    </button>
+                    <button id="resetBtn" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg transition duration-200 flex items-center">
+                        <i class="fas fa-trash-alt mr-2"></i>
+                        Reset Data
+                    </button>
+                    <div class="text-sm">
+                        <i class="fas fa-clock"></i>
+                        <span id="currentTime"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toggle Panel Button -->
+    <button id="togglePanelBtn" class="toggle-panel-btn panel-open" title="Tutup/Buka Panel">
+        <i class="fas fa-chevron-right" id="toggleIcon"></i>
+    </button>
+
+    <!-- Google Form Modal -->
+    <div id="googleFormModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 class="text-xl font-semibold mb-4">Integrasi Google Form</h2>
+            <div class="mb-4">
+                <p class="mb-2">Untuk menghubungkan Google Form dengan sistem tracking kapal, ikuti langkah-langkah berikut:</p>
+                <ol class="list-decimal pl-5 space-y-2">
+                    <li>Buat Google Form baru dengan field-field yang sesuai</li>
+                    <li>Di tab Responses, klik ikon spreadsheet untuk membuat Google Sheets</li>
+                    <li>Buat Google Apps Script dengan kode yang disediakan</li>
+                    <li>Deploy Apps Script sebagai Web App</li>
+                    <li>Salin Web App URL dan masukkan di bawah ini:</li>
+                </ol>
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Web App URL</label>
+                <input type="text" id="webAppUrl" 
+                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="https://script.google.com/.../exec">
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Google Form URL (Opsional)</label>
+                <input type="text" id="googleFormUrl" 
+                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="https://forms.gle/...">
+            </div>
+            <div class="flex justify-end space-x-2">
+                <button id="cancelGoogleForm" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 transition duration-200">
+                    Batal
+                </button>
+                <button id="connectGoogleForm" class="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition duration-200">
+                    Hubungkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-6">
+        <div id="mainGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Map Section -->
+            <div id="mapSection" class="lg:col-span-2 panel-transition">
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-semibold mb-4 flex items-center justify-between">
+                        <span class="flex items-center">
+                            <i class="fas fa-map-marked-alt mr-2 text-blue-600"></i>
+                            Peta Tracking Kapal - Indonesia
+                        </span>
+                        <span id="mapClickStatus" class="text-sm text-gray-600">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            Klik peta: <span id="clickStatusText" class="font-semibold text-red-600">Nonaktif</span>
+                        </span>
+                    </h2>
+                    <div id="map" class="rounded-lg"></div>
+                    
+                    <!-- Legend -->
+                    <div class="mt-4 flex flex-wrap gap-4 text-sm">
+                        <div class="flex items-center">
+                            <i class="fas fa-ship text-green-500 mr-2"></i>
+                            <span>Berlayar</span>
+                        </div>
+                        <div class="flex items-center">
+                            <i class="fas fa-anchor text-yellow-500 mr-2"></i>
+                            <span>Labuh</span>
+                        </div>
+                        <div class="flex items-center">
+                            <i class="fas fa-anchor text-red-500 mr-2"></i>
+                            <span>Sandar</span>
+                        </div>
+                        <div class="flex items-center">
+                            <i class="fas fa-route text-purple-500 mr-2"></i>
+                            <span>Waypoint</span>
+                        </div>
+                        <div class="flex items-center">
+                            <i class="fas fa-location-arrow text-red-500 mr-2"></i>
+                            <span>Dead Reckoning</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form Section -->
+            <div id="formSection" class="lg:col-span-1 panel-transition">
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-semibold mb-4 flex items-center justify-between">
+                        <span class="flex items-center">
+                            <i class="fas fa-plus-circle mr-2 text-green-600"></i>
+                            Tambah Data Kapal
+                        </span>
+                        <button id="closePanelBtn" class="text-gray-400 hover:text-gray-600 transition duration-200">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </h2>
+                    
+                    <form id="shipForm" class="space-y-4">
+                        <!-- Nama Kapal -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Nama Kapal <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text" id="shipName" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="Masukkan nama kapal">
+                        </div>
+
+                        <!-- ID Kapal -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                ID Kapal (Opsional)
+                            </label>
+                            <input type="text" id="shipId"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="Masukkan ID kapal">
+                        </div>
+
+                        <!-- Latitude DMS -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Latitude (DMS) <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text" id="latitude" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="Contoh: 6°10'30.0\"S">
+                        </div>
+
+                        <!-- Longitude DMS -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Longitude (DMS) <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text" id="longitude" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="Contoh: 106°49'30.0\"E">
+                        </div>
+
+                        <!-- Kecepatan -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Kecepatan (Knot) <span class="text-red-500">*</span>
+                            </label>
+                            <input type="number" id="speed" required step="0.1" min="0"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="0.0">
+                        </div>
+
+                        <!-- Haluan -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Haluan (Derajat) <span class="text-red-500">*</span>
+                            </label>
+                            <input type="number" id="course" required min="0" max="360"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="0-360">
+                        </div>
+
+                        <!-- Dead Reckoning Hours -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Dead Reckoning (Jam)
+                            </label>
+                            <input type="number" id="deadReckoningHours" step="0.5" min="0" max="24"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="1.0">
+                        </div>
+
+                        <!-- Sisa BBM -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    BBM (Liter)
+                                </label>
+                                <input type="number" id="fuelLiters" step="0.1" min="0"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    placeholder="0.0">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    BBM (%)
+                                </label>
+                                <input type="number" id="fuelPercent" min="0" max="100"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    placeholder="0">
+                            </div>
+                        </div>
+
+                        <!-- Jenis Operasi -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Jenis Operasi (Opsional)
+                            </label>
+                            <input type="text" id="operationType"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="Masukkan jenis operasi">
+                        </div>
+
+                        <!-- Status Kapal -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Status Kapal <span class="text-red-500">*</span>
+                            </label>
+                            <select id="shipStatus" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">Pilih status</option>
+                                <option value="Berlayar">Berlayar</option>
+                                <option value="Labuh">Labuh</option>
+                                <option value="Sandar">Sandar</option>
+                            </select>
+                        </div>
+
+                        <!-- Jenis Kegiatan -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Jenis Kegiatan (Opsional)
+                            </label>
+                            <select id="activityType"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">Pilih kegiatan</option>
+                                <option value="Pemeriksaan">Pemeriksaan</option>
+                                <option value="Penangkapan">Penangkapan</option>
+                            </select>
+                        </div>
+
+                        <!-- Keterangan -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Keterangan
+                            </label>
+                            <textarea id="description" rows="3"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="Masukkan keterangan tambahan"></textarea>
+                        </div>
+
+                        <!-- Submit Button -->
+                        <button type="submit"
+                            class="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition duration-200 flex items-center justify-center">
+                            <i class="fas fa-save mr-2"></i>
+                            Simpan Data Kapal
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics and Ship List Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+            
+            <!-- Activity Chart Section -->
+            <div class="bg-white rounded-lg shadow-md p-4">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <i class="fas fa-chart-pie mr-2 text-purple-600"></i>
+                    Statistik Jenis Kegiatan
+                </h2>
+                <div class="relative h-64">
+                    <canvas id="activityChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Distance Chart Section -->
+            <div class="bg-white rounded-lg shadow-md p-4">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <i class="fas fa-route mr-2 text-blue-600"></i>
+                    Jarak Tempuh (NM)
+                </h2>
+                <div class="relative h-64">
+                    <canvas id="distanceChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Ship List Section -->
+            <div class="bg-white rounded-lg shadow-md p-4 lg:col-span-1">
+                <h2 class="text-xl font-semibold mb-4 flex items-center justify-between">
+                    <span class="flex items-center">
+                        <i class="fas fa-list mr-2 text-indigo-600"></i>
+                        Daftar Kapal Terpantau
+                    </span>
+                    <div class="relative">
+                        <input type="text" id="searchInput" placeholder="Cari kapal..."
+                            class="pl-8 pr-4 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <i class="fas fa-search absolute left-2 top-2 text-gray-400"></i>
+                    </div>
+                </h2>
+                <div class="overflow-x-auto max-h-96">
+                    <table class="min-w-full">
+                        <thead>
+                            <tr class="bg-gray-50 sticky top-0">
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nama</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Posisi</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Kecepatan</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">BBM</th>
+                            </tr>
+                        </thead>
+                        <tbody id="shipTableBody" class="bg-white divide-y divide-gray-200">
+                            <!-- Ship data will be inserted here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg transform translate-y-full transition-transform duration-300">
+        <div class="flex items-center">
+            <i class="fas fa-check-circle mr-2"></i>
+            <span id="toastMessage">Data berhasil disimpan!</span>
+        </div>
+    </div>
+
+    <script>
+        // Register datalabels plugin
+        Chart.register(ChartDataLabels);
+        
+        // Define Indonesia bounds
+        const indonesiaBounds = [
+            [-11.0, 95.0],  // Southwest corner (latitude, longitude)
+            [6.0, 141.0]    // Northeast corner (latitude, longitude)
+        ];
+        
+        // Initialize map centered on Indonesia
+        const map = L.map('map', {
+            maxBounds: indonesiaBounds,
+            maxBoundsViscosity: 1.0,
+            minZoom: 5,
+            maxZoom: 12
+        }).setView([-2.5, 118], 5);
+        
+        // Add tile layer with Indonesia focus
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            noWrap: true,
+            bounds: indonesiaBounds
+        }).addTo(map);
+
+        // Ship data storage
+		let nameTooltips = [];
+        let ships = [];
+        let markers = {};
+        let waypointLines = {};
+        let deadReckoningLines = {};
+        let clickMarker = null;
+        let mapClickEnabled = false;
+        let panelOpen = true;
+        let webAppUrl = '';
+        let googleFormUrlValue = '';
+
+        // Initialize charts
+        const ctxActivity = document.getElementById('activityChart').getContext('2d');
+        const activityChart = new Chart(ctxActivity, {
+            type: 'doughnut',
+            data: {
+                labels: ['Pemeriksaan', 'Penangkapan'],
+                datasets: [{
+                    data: [0, 0],
+                    backgroundColor: ['#3b82f6', '#ef4444'],
+                    borderWidth: 2,
+                    borderColor: '#fff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    },
+                    datalabels: {
+                        display: true,
+                        color: '#fff',
+                        font: {
+                            weight: 'bold'
+                        },
+                        formatter: (value, context) => {
+                            const sum = context.dataset.data.reduce((a, b) => a + b, 0);
+                            const percentage = Math.round((value / sum) * 100);
+                            return `${value} (${percentage}%)`;
+                        }
+                    }
+                }
+            }
+        });
+
+        const ctxDistance = document.getElementById('distanceChart').getContext('2d');
+        const distanceChart = new Chart(ctxDistance, {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Jarak (NM)',
+                    data: [],
+                    backgroundColor: '#3b82f6',
+                    borderColor: '#1e40af',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    datalabels: {
+                        display: true,
+                        color: '#000',
+                        font: {
+                            weight: 'bold'
+                        },
+                        formatter: (value) => value.toFixed(1) + ' NM'
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Nautical Mile'
+                        }
+                    }
+                }
+            }
+        });
+
+        // Update current time
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentTime').textContent = now.toLocaleString('id-ID');
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        // Panel toggle functionality
+        function togglePanel() {
+            const formSection = document.getElementById('formSection');
+            const mapSection = document.getElementById('mapSection');
+            const toggleBtn = document.getElementById('togglePanelBtn');
+            const toggleIcon = document.getElementById('toggleIcon');
+            const mainGrid = document.getElementById('mainGrid');
+            
+            panelOpen = !panelOpen;
+            
+            if (panelOpen) {
+                formSection.classList.remove('panel-collapsed');
+                mapSection.classList.remove('map-expanded');
+                toggleBtn.classList.add('panel-open');
+                toggleIcon.className = 'fas fa-chevron-right';
+                mainGrid.classList.remove('grid-cols-1');
+                mainGrid.classList.add('lg:grid-cols-3');
+            } else {
+                formSection.classList.add('panel-collapsed');
+                mapSection.classList.add('map-expanded');
+                toggleBtn.classList.remove('panel-open');
+                toggleIcon.className = 'fas fa-chevron-left';
+                mainGrid.classList.remove('lg:grid-cols-3');
+                mainGrid.classList.add('grid-cols-1');
+            }
+            
+            // Save state to localStorage
+            localStorage.setItem('panelOpen', panelOpen);
+            
+            // Resize map
+            setTimeout(() => {
+                map.invalidateSize();
+            }, 300);
+        }
+
+        // Event listeners for panel toggle
+        document.getElementById('togglePanelBtn').addEventListener('click', togglePanel);
+        document.getElementById('closePanelBtn').addEventListener('click', togglePanel);
+
+        // Load panel state from localStorage
+        const savedPanelState = localStorage.getItem('panelOpen');
+        if (savedPanelState === 'false') {
+            togglePanel();
+        }
+
+        // Google Form Modal
+        const modal = document.getElementById('googleFormModal');
+        const googleFormBtn = document.getElementById('googleFormBtn');
+        const cancelGoogleForm = document.getElementById('cancelGoogleForm');
+        const connectGoogleForm = document.getElementById('connectGoogleForm');
+        const closeModal = document.querySelector('.close');
+
+        googleFormBtn.addEventListener('click', () => {
+            modal.style.display = 'block';
+        });
+
+        cancelGoogleForm.addEventListener('click', () => {
+            modal.style.display = 'none';
+        });
+
+        connectGoogleForm.addEventListener('click', () => {
+            const url = document.getElementById('webAppUrl').value;
+            const formUrl = document.getElementById('googleFormUrl').value;
+            if (url) {
+                webAppUrl = url;
+                googleFormUrlValue = formUrl;
+                localStorage.setItem('webAppUrl', url);
+                localStorage.setItem('googleFormUrl', formUrl);
+                loadGoogleSheetsData();
+                modal.style.display = 'none';
+                showToast('Google Form berhasil terhubung!');
+            } else {
+                showToast('Masukkan Web App URL!', 'error');
+            }
+        });
+
+        closeModal.addEventListener('click', () => {
+            modal.style.display = 'none';
+        });
+
+        window.addEventListener('click', (event) => {
+            if (event.target === modal) {
+                modal.style.display = 'none';
+            }
+        });
+
+        // Load URLs from localStorage
+        const savedWebAppUrl = localStorage.getItem('webAppUrl');
+        const savedGoogleFormUrl = localStorage.getItem('googleFormUrl');
+        if (savedWebAppUrl) {
+            webAppUrl = savedWebAppUrl;
+            googleFormUrlValue = savedGoogleFormUrl;
+            loadGoogleSheetsData();
+        }
+
+        // Sync button functionality
+        const syncBtn = document.getElementById('syncBtn');
+        syncBtn.addEventListener('click', syncGoogleSheetsData);
+// Helper: ambil angka dari string/angka (dukung "60%" atau "2.500")
+function toNum(v, def = 0) {
+  if (v == null) return def;
+  if (typeof v === 'number') return isFinite(v) ? v : def;
+  const s = String(v).replace('%','').replace(/\./g,'').replace(',','.');
+  const n = parseFloat(s);
+  return isFinite(n) ? n : def;
+}
+
+// Helper: baca properti dengan banyak alias (case-insensitive)
+function pick(obj, aliases = []) {
+  const keys = Object.keys(obj || {});
+  for (const a of aliases) {
+    const k = keys.find(k => k.toLowerCase() === a.toLowerCase());
+    if (k) return obj[k];
+  }
+  return undefined;
+}
+
+        async function syncGoogleSheetsData() {
+            if (!webAppUrl) {
+                showToast('Google Form belum terhubung!', 'error');
+                return;
+            }
+
+            // Add loading state
+            syncBtn.classList.add('syncing');
+            const syncText = syncBtn.querySelector('span');
+            const originalText = syncText.textContent;
+            syncText.textContent = 'Syncing...';
+            syncBtn.innerHTML = '<i class="fas fa-sync-alt fa-spin mr-2"></i><span>Syncing...</span>';
+
+            try {
+                const response = await fetch(webAppUrl);
+                const result = await response.json();
+                
+                if (result.success) {
+                    // Clear existing Google Sheets data
+                    ships = ships.filter(ship => ship.source !== 'google-sheets');
+                    
+                    // Add new data from Google Sheets
+                    result.data.forEach(ship => {
+                        // Convert DMS to decimal if needed
+                        if (ship.latitude && ship.longitude) {
+                            const latMatch = ship.latitude.match(/(\d+)°(\d+)'([\d.]+)"([NSEW])/i);
+                            const lngMatch = ship.longitude.match(/(\d+)°(\d+)'([\d.]+)"([NSEW])/i);
+                            
+                            if (latMatch && lngMatch) {
+                                ship.lat = dmsToDecimal(ship.latitude);
+                                ship.lng = dmsToDecimal(ship.longitude);
+                            } else {
+                                // Try to parse as decimal
+                                ship.lat = parseFloat(ship.latitude);
+                                ship.lng = parseFloat(ship.longitude);
+                            }
+                            
+                            if (!isNaN(ship.lat) && !isNaN(ship.lng)) {
+                                ships.push(ship);
+                                addShipMarker(ship);
+                            }
+                        }
+                    });
+                    
+                    updateWaypoints();
+                    updateDeadReckoning();
+                    updateShipTable();
+                    updateActivityChart();
+                    updateDistanceChart();
+                    
+                    showToast(`Data berhasil disinkronkan! ${result.count} kapal dimuat.`);
+                } else {
+                    showToast('Gagal memuat data: ' + result.error, 'error');
+                }
+            } catch (error) {
+                console.error('Error syncing data:', error);
+                showToast('Gagal menyinkronkan data!', 'error');
+            } finally {
+                // Remove loading state
+                syncBtn.classList.remove('syncing');
+                syncBtn.innerHTML = '<i class="fas fa-sync-alt mr-2"></i><span>Sync Data</span>';
+            }
+        }
+
+        // Function to load data from Google Sheets
+        function loadGoogleSheetsData() {
+            if (!webAppUrl) return;
+            
+            showToast('Memuat data dari Google Sheets...');
+            syncGoogleSheetsData();
+        }
+
+        // Function to save data to Google Sheets
+        async function saveToGoogleSheets(ship) {
+            if (!webAppUrl) {
+                showToast('Google Form belum terhubung!', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(webAppUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(ship)
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showToast('Data berhasil disimpan ke Google Sheets!');
+                    ship.source = 'google-sheets';
+                } else {
+                    showToast('Gagal menyimpan ke Google Sheets: ' + result.error, 'error');
+                }
+            } catch (error) {
+                console.error('Error saving to Google Sheets:', error);
+                showToast('Gagal menyimpan ke Google Sheets!', 'error');
+            }
+        }
+
+        // Decimal to DMS conversion
+        function decimalToDMS(decimal, isLat) {
+            const absolute = Math.abs(decimal);
+            const degrees = Math.floor(absolute);
+            const minutesNotTruncated = (absolute - degrees) * 60;
+            const minutes = Math.floor(minutesNotTruncated);
+            const seconds = Math.round((minutesNotTruncated - minutes) * 60 * 10) / 10;
+            
+            const direction = isLat ? (decimal >= 0 ? 'N' : 'S') : (decimal >= 0 ? 'E' : 'W');
+            
+            return `${degrees}°${minutes}'${seconds}"${direction}`;
+        }
+
+        // DMS to Decimal conversion
+        function dmsToDecimal(dms) {
+            const regex = /(\d+)°(\d+)'([\d.]+)"([NSEW])/i;
+            const match = dms.match(regex);
+            if (!match) return null;
+            
+            const degrees = parseFloat(match[1]);
+            const minutes = parseFloat(match[2]);
+            const seconds = parseFloat(match[3]);
+            const direction = match[4].toUpperCase();
+            
+            let decimal = degrees + minutes / 60 + seconds / 3600;
+            if (direction === 'S' || direction === 'W') {
+                decimal = -decimal;
+            }
+            
+            return decimal;
+        }
+
+        // Validate if coordinates are within Indonesia bounds
+        function isWithinIndonesia(lat, lng) {
+            return lat >= indonesiaBounds[0][0] && lat <= indonesiaBounds[1][0] &&
+                   lng >= indonesiaBounds[0][1] && lng <= indonesiaBounds[1][1];
+        }
+
+        // Calculate distance between two coordinates in nautical miles
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 3440.065; // Earth's radius in nautical miles
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                    Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Calculate dead reckoning position
+        function calculateDeadReckoning(lat, lon, course, speed, hours) {
+            const R = 3440.065; // Earth's radius in nautical miles
+            const distance = speed * hours; // Distance in nautical miles
+            const angularDistance = distance / R; // Angular distance in radians
+            
+            const lat1 = lat * Math.PI / 180;
+            const lon1 = lon * Math.PI / 180;
+            const bearing = course * Math.PI / 180;
+            
+            const lat2 = Math.asin(
+                Math.sin(lat1) * Math.cos(angularDistance) +
+                Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing)
+            );
+            
+            const lon2 = lon1 + Math.atan2(
+                Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1),
+                Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2)
+            );
+            
+            return {
+                lat: lat2 * 180 / Math.PI,
+                lon: lon2 * 180 / Math.PI
+            };
+        }
+
+        // Show toast notification
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            
+            toastMessage.textContent = message;
+            toast.className = `fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg transform transition-transform duration-300 ${
+                type === 'success' ? 'bg-green-500' : 'bg-red-500'
+            } text-white`;
+            
+            setTimeout(() => {
+                toast.classList.remove('translate-y-full');
+            }, 100);
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-full');
+            }, 3000);
+        }
+
+        // Get status color and icon
+        function getStatusInfo(status) {
+            switch(status) {
+                case 'Berlayar': 
+                    return { color: 'green', icon: 'ship' };
+                case 'Labuh': 
+                    return { color: 'yellow', icon: 'anchor' };
+                case 'Sandar': 
+                    return { color: 'red', icon: 'anchor' };
+                default: 
+                    return { color: 'gray', icon: 'ship' };
+            }
+        }
+
+        // Create warship SVG icon
+function createPatrolBoatIcon() {
+  const imgSrc = 'KRI_GM_48b-removebg-preview.png'; // ganti path bila perlu
+  const html = `<div><img src="${imgSrc}" alt="kapal" style="width:56px;height:auto;display:block"/></div>`;
+  return L.divIcon({
+    html,
+    className: 'patrol-boat-icon',
+    iconSize: [56,34],
+    iconAnchor: [28,17],
+    popupAnchor: [0,-20],
+    tooltipAnchor: [0,-18]
+  });
+}
+
+
+        // Update ship table
+        function updateShipTable(searchTerm = '') {
+            const tbody = document.getElementById('shipTableBody');
+            tbody.innerHTML = '';
+            
+            // Get unique ships (last position only)
+            const uniqueShips = {};
+            ships.forEach(ship => {
+                if (!uniqueShips[ship.name] || new Date(ship.timestamp) > new Date(uniqueShips[ship.name].timestamp)) {
+                    uniqueShips[ship.name] = ship;
+                }
+            });
+            
+            const filteredShips = Object.values(uniqueShips).filter(ship => 
+                ship.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (ship.shipId && ship.shipId.toLowerCase().includes(searchTerm.toLowerCase()))
+            );
+            
+            filteredShips.forEach(ship => {
+                const statusInfo = getStatusInfo(ship.status);
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-gray-50 cursor-pointer';
+                row.onclick = () => {
+                    map.setView([ship.lat, ship.lng], 10);
+                    if (markers[ship.id]) {
+                        markers[ship.id].openPopup();
+                    }
+                };
+                
+                // Add indicator for Google Sheets data
+                const sourceIndicator = ship.source === 'google-sheets' ? 
+                    '<i class="fab fa-google text-blue-500 ml-1" title="Data dari Google Sheets"></i>' : '';
+                
+                row.innerHTML = `
+                    <td class="px-4 py-2 whitespace-nowrap">
+                        <div class="text-sm font-medium text-gray-900">${ship.name}${sourceIndicator}</div>
+                        <div class="text-sm text-gray-500">${ship.shipId || '-'}</div>
+                    </td>
+                    <td class="px-4 py-2 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-${statusInfo.color}-100 text-${statusInfo.color}-800">
+                            <i class="fas fa-${statusInfo.icon} mr-1"></i>
+                            ${ship.status}
+                        </span>
+                    </td>
+                    <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                        <div>${ship.latitude}</div>
+                        <div>${ship.longitude}</div>
+                    </td>
+                    <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                        ${ship.speed} knot
+                    </td>
+                    <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                        ${ship.fuelPercent || 0}%
+                    </td>
+                `;
+                
+                tbody.appendChild(row);
+            });
+        }
+
+        // Update activity chart
+        function updateActivityChart() {
+            const pemeriksaan = ships.filter(s => s.activityType === 'Pemeriksaan').length;
+            const penangkapan = ships.filter(s => s.activityType === 'Penangkapan').length;
+            
+            activityChart.data.datasets[0].data = [pemeriksaan, penangkapan];
+            activityChart.update();
+        }
+
+        // Update distance chart
+        function updateDistanceChart() {
+            const shipGroups = {};
+            ships.forEach(ship => {
+                if (!shipGroups[ship.name]) {
+                    shipGroups[ship.name] = [];
+                }
+                shipGroups[ship.name].push(ship);
+            });
+            
+            const distances = {};
+            Object.entries(shipGroups).forEach(([shipName, group]) => {
+                if (group.length > 1) {
+                    group.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+                    let totalDistance = 0;
+                    for (let i = 0; i < group.length - 1; i++) {
+                        const from = group[i];
+                        const to = group[i + 1];
+                        totalDistance += calculateDistance(from.lat, from.lng, to.lat, to.lng);
+                    }
+                    distances[shipName] = totalDistance;
+                }
+            });
+            
+            const labels = Object.keys(distances);
+            const data = Object.values(distances);
+            
+            distanceChart.data.labels = labels;
+            distanceChart.data.datasets[0].data = data;
+            distanceChart.update();
+        }
+
+        // Update waypoints for ships with same name
+        function updateWaypoints() {
+            // Clear existing waypoint lines
+            Object.values(waypointLines).forEach(line => map.removeLayer(line));
+            waypointLines = {};
+            
+            // Group ships by name
+            const shipGroups = {};
+            ships.forEach(ship => {
+                if (!shipGroups[ship.name]) {
+                    shipGroups[ship.name] = [];
+                }
+                shipGroups[ship.name].push(ship);
+            });
+            
+            // Draw lines for groups with more than 1 ship
+            Object.entries(shipGroups).forEach(([shipName, group]) => {
+                if (group.length > 1) {
+                    // Sort by timestamp to draw lines in order
+                    group.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+                    
+                    // Draw lines between consecutive points
+                    for (let i = 0; i < group.length - 1; i++) {
+                        const from = group[i];
+                        const to = group[i + 1];
+                        
+                        const polyline = L.polyline([
+                            [from.lat, from.lng],
+                            [to.lat, to.lng]
+                        ], {
+                            color: '#8b5cf6',
+                            weight: 3,
+                            opacity: 0.7,
+                            dashArray: '10, 10'
+                        }).addTo(map);
+                        
+                        waypointLines[`${from.id}-${to.id}`] = polyline;
+                    }
+                }
+            });
+        }
+
+        // Update dead reckoning lines
+        function updateDeadReckoning() {
+            // Clear existing dead reckoning lines
+            Object.values(deadReckoningLines).forEach(line => map.removeLayer(line));
+            deadReckoningLines = {};
+            
+            // Get unique ships (last position only)
+            const uniqueShips = {};
+            ships.forEach(ship => {
+                if (!uniqueShips[ship.name] || new Date(ship.timestamp) > new Date(uniqueShips[ship.name].timestamp)) {
+                    uniqueShips[ship.name] = ship;
+                }
+            });
+            
+            // Draw dead reckoning lines for moving ships
+            Object.values(uniqueShips).forEach(ship => {
+                if (ship.status === 'Berlayar' && ship.speed > 0) {
+                    // Use custom dead reckoning hours if provided, default to 1 hour
+                    const hours = ship.deadReckoningHours || 1;
+                    
+                    // Calculate position after specified hours
+                    const futurePos = calculateDeadReckoning(ship.lat, ship.lng, ship.course, ship.speed, hours);
+                    
+                    // Check if future position is within Indonesia bounds
+                    if (isWithinIndonesia(futurePos.lat, futurePos.lon)) {
+                        const polyline = L.polyline([
+                            [ship.lat, ship.lng],
+                            [futurePos.lat, futurePos.lon]
+                        ], {
+                            color: '#ef4444',
+                            weight: 2,
+                            opacity: 0.7,
+                            dashArray: '3, 3'
+                        }).addTo(map);
+                        
+                        deadReckoningLines[ship.id] = polyline;
+                    }
+                }
+            });
+        }
+
+        // Add ship marker to map
+ function addShipMarker(ship) {
+  if (!isFinite(ship?.lat) || !isFinite(ship?.lng)) return;
+
+  const icon = createPatrolBoatIcon();
+  const marker = L.marker([ship.lat, ship.lng], { icon }).addTo(map);
+
+  // === Popup (lengkap) ===
+  const popupContent = `
+    <div class="p-2">
+      <h3 class="font-bold text-lg mb-2">${ship.name || '-'}</h3>
+      ${ship.shipId ? `<p class="text-sm"><strong>ID:</strong> ${ship.shipId}</p>` : ''}
+      <p class="text-sm"><strong>Posisi:</strong> ${ship.latitude || ''}, ${ship.longitude || ''}</p>
+      <p class="text-sm"><strong>Kecepatan:</strong> ${ship.speed || 0} knot</p>
+      <p class="text-sm"><strong>Haluan:</strong> ${ship.course || 0}°</p>
+      ${ship.deadReckoningHours ? `<p class="text-sm"><strong>Dead Reckoning:</strong> ${ship.deadReckoningHours} jam</p>` : ''}
+      <p class="text-sm"><strong>BBM:</strong> ${(ship.fuelLiters||0)}L (${(ship.fuelPercent||0)}%)</p>
+      ${ship.operationType ? `<p class="text-sm"><strong>Operasi:</strong> ${ship.operationType}</p>` : ''}
+      <p class="text-sm"><strong>Status:</strong> ${ship.status || '-'}</p>
+      ${ship.activityType ? `<p class="text-sm"><strong>Kegiatan:</strong> ${ship.activityType}</p>` : ''}
+      ${ship.description ? `<p class="text-sm mt-2"><strong>Keterangan:</strong> ${ship.description}</p>` : ''}
+      ${ship.source === 'google-sheets' ? '<p class="text-xs text-blue-600 mt-1"><i class="fab fa-google mr-1"></i>Data Google Sheets</p>' : ''}
+    </div>`;
+  marker.bindPopup(popupContent);
+
+  // === Tooltip kecil di ATAS: BBM% ===
+  marker.bindTooltip(`${ship.fuelPercent ?? 0}% BBM`, {
+    permanent: true, direction: 'top', offset: [0, -20], className: 'ship-tip'
+  });
+
+  // === Tooltip nama di BAWAH: Nama Kapal (permanen) ===
+  const nameTip = L.tooltip({
+    permanent: true, direction: 'bottom', offset: [0, 18], className: 'ship-name'
+  }).setContent(ship.name || '-').setLatLng([ship.lat, ship.lng]).addTo(map);
+  nameTooltips.push(nameTip);
+
+  markers[ship.id] = marker;
+}
+
+
+        // Get hex color from Tailwind color name
+        function getColorHex(colorName) {
+            const colors = {
+                green: '#10b981',
+                yellow: '#f59e0b',
+                red: '#ef4444',
+                gray: '#6b7280'
+            };
+            return colors[colorName] || colors.gray;
+        }
+
+        // Toggle map click functionality
+        document.getElementById('toggleMapClick').addEventListener('click', function() {
+            mapClickEnabled = !mapClickEnabled;
+            const toggleText = document.getElementById('toggleText');
+            const clickStatusText = document.getElementById('clickStatusText');
+            const mapElement = document.getElementById('map');
+            
+            if (mapClickEnabled) {
+                toggleText.textContent = 'Nonaktifkan Klik Peta';
+                clickStatusText.textContent = 'Aktif';
+                clickStatusText.className = 'font-semibold text-green-600';
+                mapElement.style.cursor = 'crosshair';
+                showToast('Klik peta diaktifkan');
+            } else {
+                toggleText.textContent = 'Aktifkan Klik Peta';
+                clickStatusText.textContent = 'Nonaktif';
+                clickStatusText.className = 'font-semibold text-red-600';
+                mapElement.style.cursor = '';
+                if (clickMarker) {
+                    map.removeLayer(clickMarker);
+                    clickMarker = null;
+                }
+                showToast('Klik peta dinonaktifkan');
+            }
+        });
+
+        // Map click handler
+        map.on('click', function(e) {
+            if (!mapClickEnabled) return;
+            
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+            
+            // Check if clicked position is within Indonesia bounds
+            if (!isWithinIndonesia(lat, lng)) {
+                showToast('Posisi di luar wilayah Indonesia!', 'error');
+                return;
+            }
+            
+            // Remove previous click marker
+            if (clickMarker) {
+                map.removeLayer(clickMarker);
+            }
+            
+            // Add temporary marker
+            clickMarker = L.marker([lat, lng], {
+                icon: L.divIcon({
+                    className: 'click-marker',
+                    html: '<div style="background-color: #f59e0b; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); animation: pulse 1s infinite;"></div>',
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                })
+            }).addTo(map);
+            
+            // Auto-fill coordinates
+            document.getElementById('latitude').value = decimalToDMS(lat, true);
+            document.getElementById('longitude').value = decimalToDMS(lng, false);
+            
+            // Show toast
+            showToast('Posisi telah diisi otomatis dari peta!');
+        });
+
+        // Search functionality
+        document.getElementById('searchInput').addEventListener('input', function(e) {
+            updateShipTable(e.target.value);
+        });
+
+        // Reset functionality
+        document.getElementById('resetBtn').addEventListener('click', function() {
+            if (confirm('Apakah Anda yakin ingin menghapus semua data kapal?')) {
+                // Clear all markers
+                Object.values(markers).forEach(marker => map.removeLayer(marker));
+                markers = {};
+                
+                // Clear waypoint lines
+                Object.values(waypointLines).forEach(line => map.removeLayer(line));
+                waypointLines = {};
+                
+                // Clear dead reckoning lines
+                Object.values(deadReckoningLines).forEach(line => map.removeLayer(line));
+                deadReckoningLines = {};
+                
+                // Clear click marker
+                if (clickMarker) {
+                    map.removeLayer(clickMarker);
+                    clickMarker = null;
+                }
+                
+                // Clear ships array
+                ships = [];
+                
+                // Update UI
+                updateShipTable();
+                updateActivityChart();
+                updateDistanceChart();
+                
+                // Reset form
+                document.getElementById('shipForm').reset();
+				
+				nameTooltips.forEach(t => map.removeLayer(t));
+nameTooltips = [];
+s
+                
+                showToast('Semua data kapal telah dihapus!', 'success');
+            }
+        });
+
+        // Form submission
+        document.getElementById('shipForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const ship = {
+                id: Date.now().toString(),
+                name: document.getElementById('shipName').value,
+                shipId: document.getElementById('shipId').value,
+                latitude: document.getElementById('latitude').value,
+                longitude: document.getElementById('longitude').value,
+                lat: dmsToDecimal(document.getElementById('latitude').value),
+                lng: dmsToDecimal(document.getElementById('longitude').value),
+                speed: parseFloat(document.getElementById('speed').value),
+                course: parseInt(document.getElementById('course').value),
+                deadReckoningHours: parseFloat(document.getElementById('deadReckoningHours').value) || 1,
+                fuelLiters: parseFloat(document.getElementById('fuelLiters').value) || 0,
+                fuelPercent: parseInt(document.getElementById('fuelPercent').value) || 0,
+                operationType: document.getElementById('operationType').value,
+                status: document.getElementById('shipStatus').value,
+                activityType: document.getElementById('activityType').value,
+                description: document.getElementById('description').value,
+                timestamp: new Date()
+            };
+            
+            // Validate coordinates
+            if (!ship.lat || !ship.lng) {
+                showToast('Format koordinat DMS tidak valid!', 'error');
+                return;
+            }
+            
+            // Check if coordinates are within Indonesia bounds
+            if (!isWithinIndonesia(ship.lat, ship.lng)) {
+                showToast('Posisi kapal di luar wilayah Indonesia!', 'error');
+                return;
+            }
+            
+            // Add ship to array
+            ships.push(ship);
+            
+            // Save to Google Sheets if connected
+            if (webAppUrl) {
+                await saveToGoogleSheets(ship);
+            }
+            
+            // Add marker to map
+            addShipMarker(ship);
+            
+            // Update waypoints
+            updateWaypoints();
+            
+            // Update dead reckoning
+            updateDeadReckoning();
+            
+            // Update table and charts
+            updateShipTable();
+            updateActivityChart();
+            updateDistanceChart();
+            
+            // Remove click marker
+            if (clickMarker) {
+                map.removeLayer(clickMarker);
+                clickMarker = null;
+            }
+            
+            // Reset form
+            this.reset();
+            
+            // Show success message
+            showToast('Data kapal berhasil ditambahkan!');
+        });
+
+        // Auto-sync every 5 minutes
+        setInterval(() => {
+            if (webAppUrl) {
+                syncGoogleSheetsData();
+            }
+        }, 300000);
+
+        // Add some sample data
+        const sampleShips = [
+            {
+                id: '1',
+                name: 'KRI Nusantara',
+                shipId: 'ID-001',
+                latitude: '6°10\'30.0"S',
+                longitude: '106°49\'30.0"E',
+                lat: -6.175,
+                lng: 106.825,
+                speed: 12.5,
+                course: 90,
+                deadReckoningHours: 1.5,
+                fuelLiters: 2500,
+                fuelPercent: 75,
+                operationType: 'Patroli Keamanan Laut',
+                status: 'Berlayar',
+                activityType: 'Pemeriksaan',
+                description: 'Patroli rutin di perairan Jakarta',
+                timestamp: new Date(Date.now() - 3600000)
+            },
+            {
+                id: '2',
+                name: 'KRI Nusantara',
+                shipId: 'ID-001',
+                latitude: '6°12\'0.0"S',
+                longitude: '106°52\'0.0"E',
+                lat: -6.2,
+                lng: 106.8667,
+                speed: 10.0,
+                course: 45,
+                deadReckoningHours: 2.0,
+                fuelLiters: 2400,
+                fuelPercent: 72,
+                operationType: 'Patroli Keamanan Laut',
+                status: 'Berlayar',
+                activityType: 'Pemeriksaan',
+                description: 'Melanjutkan patroli ke timur',
+                timestamp: new Date(Date.now() - 1800000)
+            },
+            {
+                id: '3',
+                name: 'KRI Nusantara',
+                shipId: 'ID-001',
+                latitude: '6°15\'0.0"S',
+                longitude: '106°55\'0.0"E',
+                lat: -6.25,
+                lng: 106.9167,
+                speed: 8.5,
+                course: 30,
+                deadReckoningHours: 1.0,
+                fuelLiters: 2300,
+                fuelPercent: 69,
+                operationType: 'Patroli Keamanan Laut',
+                status: 'Labuh',
+                activityType: 'Pemeriksaan',
+                description: 'Istirahat sementara',
+                timestamp: new Date()
+            },
+            {
+                id: '4',
+                name: 'KRI Baruna',
+                shipId: 'ID-002',
+                latitude: '5°33\'30.0"S',
+                longitude: '105°15\'0.0"E',
+                lat: -5.5583,
+                lng: 105.25,
+                speed: 0,
+                course: 0,
+                deadReckoningHours: 0,
+                fuelLiters: 1800,
+                fuelPercent: 60,
+                operationType: 'Pengawasan Perbatasan',
+                status: 'Sandar',
+                activityType: 'Penangkapan',
+                description: 'Sandar di pelabuhan untuk perawatan',
+                timestamp: new Date()
+            }
+        ];
+
+        // Load sample data
+        sampleShips.forEach(ship => {
+            ships.push(ship);
+            addShipMarker(ship);
+        });
+        updateWaypoints();
+        updateDeadReckoning();
+        updateShipTable();
+        updateActivityChart();
+        updateDistanceChart();
+
+        // Add CSS animation for pulse effect
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes pulse {
+                0% { transform: scale(1); opacity: 1; }
+                50% { transform: scale(1.2); opacity: 0.7; }
+                100% { transform: scale(1); opacity: 1; }
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
